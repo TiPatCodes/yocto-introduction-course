@@ -2,62 +2,95 @@
 
 **Task 1.1 — Clone the source.**
 
-Question: what is the trade-off between a full clone and a shallow, single-branch clone? When would each matter?
-Hint: look at --depth and --branch. Build a known release (e.g. v2024.10), not random master.
+what is the trade-off between a full clone and a shallow, single-branch clone? When would each matter?
+-speed and history of the branch
+-also the number of branches cloned is specific and single
 
 **Task 1.2 — Identify your board.**  
 
-Write down your board's architecture (32-bit vs 64-bit). -- arm64
-Write down the defconfig name for your model. -- 
+Write down your board's architecture (32-bit vs 64-bit). 
+- armhf for 32 bit 
+- arm64 for 64 bit
+Write down the defconfig name for your model. 
+- rpi_arm64_defconfig
 
 **Task 1.3 — Install the toolchain.**  
-
+- toolchain required export CROSS_COMPILE=aarch64-linux-gcc
 
 **Task 1.4 — Configure the build.**
-
+- rpi_arm64_defconfig
 
 **Task 1.5 — Point the build at your cross-compiler.**
-
-Before building, tell the build system which toolchain and architecture to use.
-
-Hint: two environment variables — one names the toolchain prefix, one names the architecture.
+- export ARCH=arm64
 
 **Task 1.6 — Build, then collect the outputs.**
-Build the binaries, then copy these two files into a separate working folder (you'll need them when flashing):
-the U-Boot binary itself;
-the device tree blob (.dtb) for your board.
-Question: the DTB filename encodes your model. For Rpi 4 it's bcm2711-rpi-4-b.dtb. What is the pattern, and what would the file be called for a Raspberry Pi 2 Model B?
+For Rpi 4 it's bcm2711-rpi-4-b.dtb. What is the pattern, and what would the file be called for a Raspberry Pi 2 Model B?
+- <soc>-<vendor>-<versio>-<model>.dtb is the pattern
+- bcm2709-rpi-2-b.dtb
 
 ## 💾 Part 2 — Prepare Binaries and Flash the SD Card
-To make the SD card bootable, some required files live outside U-Boot — they come from the Raspberry Pi firmware. Understanding why is part of the exercise.
 
 **Task 2.1 — Fetch the firmware blobs.**
-Clone the Raspberry Pi firmware repo (https://github.com/raspberrypi/firmware.git) — a shallow single-branch clone is enough.
+- cloned to firmware/
 
 **Task 2.2 — Copy the right blobs.**
-Into the same folder as your U-Boot binaries, copy the firmware files your model needs. Figure out which ones apply to your board:
+- copied to boot/ 
+- the GPU bootloader stage (bootcode.bin) — not needed  for raspberrypi 4b model , already present in SPI EEPROM
+- the GPU firmware and its fixup file - start4.elf and fixup4.dat
+- the disable-bt overlay — you'll need it later so U-Boot and the kernel share one UART console.
 
-the GPU bootloader stage (bootcode.bin) — needed by some models but not all;
-the GPU firmware and its fixup file (the start*.elf / fixup*.dat pair);
-the disable-bt overlay — you'll need it later so U-Boot and the kernel share one UART console.
-Question: which of these does the Rpi 4 need, and which does it skip? Why is the start*.elf filename different across models?
+Question: Why is the start*.elf filename different across models?
+- start*.elf filenames differ across models because each Raspberry Pi generation uses a different VideoCore GPU architecture and memory map, requiring compiled firmware tailored specifically to that chip.
 
 **Task 2.3 — Write a minimal config.txt.**
 The Raspberry Pi firmware reads config.txt first and it's what tells the board to load U-Boot as the "kernel". Create one in the same folder that:
-
-enables the UART;
-loads u-boot.bin as the kernel;
-selects 64-bit mode (for a 64-bit board);
-applies the disable-bt overlay.
-Gotcha: 32-bit is the default — on an ARM32 board you must remove the 64-bit flag.
+- in config.txt
 
 **Task 2.4 — Find and format the SD card.**
-Plug in the SD card and identify its device node (/dev/sdX) — get this wrong and you can wipe the wrong disk, so verify it.
-
-Hint: sudo dmesg shows the most recent /dev/sdX activity. Then give it an MS-DOS label with a single FAT32 partition and format it. Make sure it isn't mounted first.
+- done 
 
 **Task 2.5 — Copy the boot files and flash.**
-Mount the FAT32 partition and copy everything from your working folder: the GPU firmware, the DTB, u-boot.bin, config.txt, and the overlay (into an overlays/ subdir). sync and unmount cleanly.
+-done
 
 **Task 2.6 — Boot the board.**
-Insert the SD card into the Rpi, connect the serial converter, and power on. Capture the serial output.
+- the output is as follow:
+used putty for the serial console as I am using WSL on my windows machine 
+----------------------------------------------------
+U-Boot 2026.07 (Dec 25 2026 - 16:59:33 -0500)
+
+DRAM:  3.9 GiB
+RPI 4 Model B (0xc03115)
+Core:  214 devices, 17 uclasses, devicetree: board
+MMC:   mmcnr@7e300000: 1, mmc@7e340000: 0
+Loading Environment from FAT... Unable to read "uboot.env" from mmc0:1...
+In:    serial,usbkbd
+Out:   serial,vidconsole
+Err:   serial,vidconsole
+Net:   eth0: ethernet@7d580000
+
+PCIe BRCM: link up, 5.0 Gbps x1 (SSC)
+starting USB...
+USB XHCI 1.00
+Bus xhci_pci: 2 USB Device(s) found
+       scanning usb for storage devices... 0 Storage Device(s) found
+Hit any key to stop autoboot: 0
+Card did not respond to voltage select! : -110
+Cannot persist EFI variables without system partition
+** Booting bootflow '<NULL>' with efi_mgr
+Loading Boot0000 'mmc 0' failed
+EFI boot manager: Cannot load any image
+Boot failed (err=-14)
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+ethernet@7d580000 Waiting for PHY auto negotiation to complete......... TIMEOUT !
+bcmgenet: PHY startup failed: -110
+ethernet@7d580000 Waiting for PHY auto negotiation to complete......... TIMEOUT !
+bcmgenet: PHY startup failed: -110
+Could not start ethernet@7d580000
+ethernet@7d580000 Waiting for PHY auto negotiation to complete......... TIMEOUT !
+bcmgenet: PHY startup failed: -110
+ethernet@7d580000 Waiting for PHY auto negotiation to complete......... TIMEOUT !
+bcmgenet: PHY startup failed: -110
+-----------------------------------------------
